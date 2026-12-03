@@ -75,7 +75,7 @@ function comment(c?: string): string {
 type TypeCat =
   | { cat: 'int' }
   | { cat: 'long' }
-  | { cat: 'decimal' }
+  | { cat: 'decimal'; precision?: number; scale?: number }
   | { cat: 'float' }
   | { cat: 'double' }
   | { cat: 'bool' }
@@ -90,12 +90,22 @@ function categorize(t?: string): TypeCat {
   const lenMatch = u.match(/\((\d+)/)
   const len = lenMatch ? parseInt(lenMatch[1], 10) : 255
   if (/TEXT|CLOB|LONGTEXT/.test(u)) return { cat: 'text' }
-  if (/BIGINT|LONG/.test(u)) return { cat: 'long' }
-  if (/DECIMAL|NUMERIC|MONEY/.test(u)) return { cat: 'decimal' }
+  // TINYINT(1)/BIT 是各库约定的布尔写法，必须先于整数判断
+  if (/\bBOOL|\bBIT\b|\bTINYINT\s*\(\s*1\s*\)/.test(u)) return { cat: 'bool' }
+  if (/BIGINT|\bLONG\b/.test(u)) return { cat: 'long' }
+  if (/DECIMAL|NUMERIC|MONEY/.test(u)) {
+    // 用户写明的精度/刻度（如 DECIMAL(10,2)）要保留，不能一律改成 (12,2)
+    const m = u.match(/\(\s*(\d+)\s*(?:,\s*(\d+)\s*)?\)/)
+    if (m) {
+      const precision = parseInt(m[1], 10)
+      const scale = m[2] !== undefined ? parseInt(m[2], 10) : 0
+      if (precision >= 1 && scale <= precision) return { cat: 'decimal', precision, scale }
+    }
+    return { cat: 'decimal' }
+  }
   if (/DOUBLE/.test(u)) return { cat: 'double' }
   if (/FLOAT|REAL/.test(u)) return { cat: 'float' }
-  if (/INT|INTEGER|SERIAL/.test(u)) return { cat: 'int' }
-  if (/BOOL/.test(u)) return { cat: 'bool' }
+  if (/\b(?:TINYINT|SMALLINT|MEDIUMINT|INT|INTEGER|SERIAL)\d*\b/.test(u)) return { cat: 'int' }
   if (/DATETIME|TIMESTAMP/.test(u)) return { cat: 'datetime' }
   if (/DATE/.test(u)) return { cat: 'date' }
   if (/VARCHAR|CHAR|STRING|NVARCHAR|VARCHAR2/.test(u)) return { cat: 'string', len }
@@ -104,7 +114,7 @@ function categorize(t?: string): TypeCat {
 
 function sqlType(t: string | undefined, dialect: SqlDialect): string {
   const c = categorize(t)
-  const decimalDef = '(12,2)'
+  const decimalDef = c.cat === 'decimal' && c.precision ? `(${c.precision},${c.scale ?? 0})` : '(12,2)'
   switch (dialect) {
     case 'mysql':
       return {
@@ -149,7 +159,7 @@ function sqlType(t: string | undefined, dialect: SqlDialect): string {
       return {
         int: 'NUMBER(10)',
         long: 'NUMBER(19)',
-        decimal: 'NUMBER(12,2)',
+        decimal: `NUMBER${decimalDef}`,
         float: 'BINARY_FLOAT',
         double: 'BINARY_DOUBLE',
         bool: 'NUMBER(1)',
