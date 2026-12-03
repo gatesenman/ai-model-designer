@@ -73,16 +73,33 @@ const namingConvention: Rule = {
       if (!n.label.trim()) {
         issues.push(issue('error', 'naming', '存在未命名的实体', n.id))
       }
-      const seen = new Set<string>()
+      // 生成代码/DDL 时字段名会被规范成 snake_case 等形式：userName 与 user_name 写出来是同一个标识符
+      const seen = new Map<string, string>()
       for (const f of n.fields) {
         if (!f.name.trim()) {
           issues.push(issue('warning', 'naming', `「${n.label}」存在未命名字段`, n.id))
+          continue // 多个未命名字段已各自提示，不再误报成“字段重名”
         }
-        const key = f.name.toLowerCase()
-        if (seen.has(key)) {
-          issues.push(issue('error', 'naming', `「${n.label}」字段重名：${f.name}`, n.id))
+        const key = f.name
+          .trim()
+          .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+          .replace(/[\s-]+/g, '_')
+          .toLowerCase()
+        const prev = seen.get(key)
+        if (prev !== undefined) {
+          issues.push(
+            issue(
+              'error',
+              'naming',
+              prev === f.name
+                ? `「${n.label}」字段重名：${f.name}`
+                : `「${n.label}」字段名「${prev}」与「${f.name}」生成代码后会变成同一个标识符`,
+              n.id
+            )
+          )
+        } else {
+          seen.set(key, f.name)
         }
-        seen.add(key)
       }
     }
     return issues
