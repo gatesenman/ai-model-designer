@@ -547,11 +547,20 @@ function generateSql(doc: ModelDoc, opts: GenOptions): string {
   }
   // 外键
   if (dialect !== 'sqlite') {
+    // 约束名在库内必须唯一，且各库有长度上限（PG 63 / MySQL 64 / Oracle 老版本 30）；同表同列的多条边与超长名都要处理
+    const maxLen = dialect === 'oracle' ? 30 : 63
+    const usedNames = new Set<string>()
     for (const k of fkSpecs) {
+      let name = `fk_${applyNaming(k.child.label, naming)}_${toSnake(applyNaming(k.fkField, 'original'))}`
+      if (name.length > maxLen) name = name.slice(0, maxLen - 5) + '_' + Math.abs(hashCode(name)).toString(36).slice(0, 4)
+      let unique = name
+      for (let n = 2; usedNames.has(unique.toLowerCase()); n++) {
+        const suffix = `_${n}`
+        unique = name.slice(0, maxLen - suffix.length) + suffix
+      }
+      usedNames.add(unique.toLowerCase())
       lines.push(
-        `ALTER TABLE ${fkId(k.child.label)} ADD CONSTRAINT fk_${applyNaming(k.child.label, naming)}_${toSnake(
-          k.fkField
-        )} FOREIGN KEY (${fkId(k.fkField)}) REFERENCES ${fkId(k.parent.label)}(${fkId(k.refField)});`
+        `ALTER TABLE ${fkId(k.child.label)} ADD CONSTRAINT ${unique} FOREIGN KEY (${fkId(k.fkField)}) REFERENCES ${fkId(k.parent.label)}(${fkId(k.refField)});`
       )
     }
   }

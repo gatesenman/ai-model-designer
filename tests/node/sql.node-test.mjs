@@ -65,3 +65,41 @@ test('外键列在子表中不存在时跳过并写注释，而不是生成必�
     assert.match(sql, /-- 已跳过外键：Line\.invoice_id → Invoice\.id/)
   }
 })
+
+test('同一子表同一外键列的多条边得到不同的约束名', () => {
+  const d = doc(
+    [
+      { id: 'c', label: 'Ticket', fields: [f('id', { type: 'BIGINT', primaryKey: true }), f('owner_id', { type: 'BIGINT' })] },
+      { id: 'p1', label: 'Staff', fields: [f('id', { type: 'BIGINT', primaryKey: true })] },
+      { id: 'p2', label: 'Client', fields: [f('id', { type: 'BIGINT', primaryKey: true })] }
+    ],
+    [
+      { id: 'e1', source: 'p1', target: 'c', relation: 'fk', targetField: 'owner_id' },
+      { id: 'e2', source: 'p2', target: 'c', relation: 'fk', targetField: 'owner_id' }
+    ]
+  )
+  const names = [...generateCode(d, 'sql', opts('postgres')).matchAll(/ADD CONSTRAINT (\w+)/g)].map((m) => m[1])
+  assert.strictEqual(names.length, 2)
+  assert.strictEqual(new Set(names).size, 2)
+  assert.deepStrictEqual(names, ['fk_ticket_owner_id', 'fk_ticket_owner_id_2'])
+})
+
+test('超长约束名按方言截断并保持唯一（Oracle 30 / 其余 63）', () => {
+  const longName = 'a_very_long_customer_relationship_reference_identifier_column'
+  const d = doc(
+    [
+      { id: 'c', label: 'CustomerRelationshipHistoryRecord', fields: [f('id', { type: 'BIGINT', primaryKey: true }), f(longName, { type: 'BIGINT' }), f(longName + '_b', { type: 'BIGINT' })] },
+      { id: 'p', label: 'Parent', fields: [f('id', { type: 'BIGINT', primaryKey: true })] }
+    ],
+    [
+      { id: 'e1', source: 'p', target: 'c', relation: 'fk', targetField: longName },
+      { id: 'e2', source: 'p', target: 'c', relation: 'fk', targetField: longName + '_b' }
+    ]
+  )
+  for (const [dialect, max] of [['oracle', 30], ['postgres', 63]]) {
+    const names = [...generateCode(d, 'sql', opts(dialect)).matchAll(/ADD CONSTRAINT (\w+)/g)].map((m) => m[1])
+    assert.strictEqual(names.length, 2, dialect)
+    assert.ok(names.every((n) => n.length <= max), `${dialect}: ${names.join(',')}`)
+    assert.strictEqual(new Set(names).size, 2, dialect)
+  }
+})
