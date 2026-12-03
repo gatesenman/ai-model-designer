@@ -38,3 +38,30 @@ test('Postgres 列注释使用同样的带引号标识符', () => {
   const sql = generateCode(doc([{ id: 'a', label: 'Order', fields: [f('group', { comment: '分组' })] }]), 'sql', opts('postgres'))
   assert.match(sql, /COMMENT ON COLUMN "order"\."group" IS '分组';/)
 })
+
+test('SQLite：外键内联在 CREATE TABLE 中，不再输出不被支持的 ALTER ADD CONSTRAINT', () => {
+  const sql = generateCode(orderDoc, 'sql', opts('sqlite'))
+  assert.ok(!/ALTER TABLE/.test(sql), sql)
+  assert.match(sql, /CREATE TABLE "order" \([\s\S]*FOREIGN KEY \(user_id\) REFERENCES "user"\(id\)\n\);/)
+})
+
+test('MySQL 仍用 ALTER 外键，且 FK 列/被引用列都存在', () => {
+  const sql = generateCode(orderDoc, 'sql', opts('mysql'))
+  assert.match(sql, /ALTER TABLE `order` ADD CONSTRAINT fk_order_user_id FOREIGN KEY \(user_id\) REFERENCES `user`\(id\);/)
+  assert.ok(!sql.includes('已跳过外键'))
+})
+
+test('外键列在子表中不存在时跳过并写注释，而不是生成必然失败的 ALTER', () => {
+  const d = doc(
+    [
+      { id: 'a', label: 'Line', fields: [f('id', { type: 'BIGINT', primaryKey: true })] },
+      { id: 'b', label: 'Invoice', fields: [f('id', { type: 'BIGINT', primaryKey: true })] }
+    ],
+    [{ id: 'e', source: 'b', target: 'a', relation: 'oneToMany' }]
+  )
+  for (const dialect of ['mysql', 'postgres', 'sqlite']) {
+    const sql = generateCode(d, 'sql', opts(dialect))
+    assert.ok(!/ADD CONSTRAINT|FOREIGN KEY \(/.test(sql), dialect)
+    assert.match(sql, /-- 已跳过外键：Line\.invoice_id → Invoice\.id/)
+  }
+})

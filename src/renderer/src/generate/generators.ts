@@ -466,6 +466,37 @@ function generateSql(doc: ModelDoc, opts: GenOptions): string {
     ''
   ]
   const postComments: string[] = []
+  const nodeById = new Map(doc.nodes.map((n) => [n.id, n]))
+  const hasField = (n: ModelDoc['nodes'][number], name: string): boolean =>
+    n.fields.some((x) => applyNaming(x.name, naming) === applyNaming(name, naming))
+  interface FkSpec {
+    child: ModelDoc['nodes'][number]
+    parent: ModelDoc['nodes'][number]
+    fkField: string
+    refField: string
+  }
+  const fkSpecs: FkSpec[] = []
+  const fkSkipped: string[] = []
+  for (const e of doc.edges) {
+    if (!['fk', 'oneToMany', 'oneToOne'].includes(e.relation)) continue
+    const parent = nodeById.get(e.source)
+    const child = nodeById.get(e.target)
+    if (!parent || !child) continue
+    const fkField =
+      e.targetField ||
+      child.fields.find((f) => f.foreignKey)?.name ||
+      `${applyNaming(parent.label, naming)}_id`
+    const refField = e.sourceField || parent.fields.find((f) => f.primaryKey)?.name || 'id'
+    // 引用的列在表里并不存在时，生成 ALTER 只会让整份脚本在目标库报错：跳过并留下说明
+    if (!hasField(child, fkField) || !hasField(parent, refField)) {
+      fkSkipped.push(
+        `-- 已跳过外键：${child.label}.${fkField} → ${parent.label}.${refField}（对应字段在模型中不存在）`
+      )
+      continue
+    }
+    fkSpecs.push({ child, parent, fkField, refField })
+  }
+  const fkId = (n: string): string => sqlIdent(applyNaming(n, naming), dialect)
   for (const node of doc.nodes) {
     const tn = sqlIdent(applyNaming(node.label, naming), dialect)
     lines.push(`CREATE TABLE ${tn} (`)
@@ -501,6 +532,12 @@ function generateSql(doc: ModelDoc, opts: GenOptions): string {
     }
     const sqlitePkInline = dialect === 'sqlite' && pks.length === 1 && node.fields.find((f) => f.primaryKey && isAutoInc(f, node))
     if (pks.length && !sqlitePkInline) cols.push(`  PRIMARY KEY (${pks.join(', ')})`)
+    // SQLite 不支持 ALTER TABLE ... ADD CONSTRAINT，外键只能写在 CREATE TABLE 里
+    if (dialect === 'sqlite') {
+      for (const k of fkSpecs.filter((x) => x.child === node)) {
+        cols.push(`  FOREIGN KEY (${fkId(k.fkField)}) REFERENCES ${fkId(k.parent.label)}(${fkId(k.refField)})`)
+      }
+    }
     lines.push(cols.join(',\n'))
     lines.push(dialect === 'mysql' ? `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;` : `);`)
     if (node.comment && dialect === 'mysql') {
@@ -509,24 +546,16 @@ function generateSql(doc: ModelDoc, opts: GenOptions): string {
     lines.push('')
   }
   // 外键
-  const nodeById = new Map(doc.nodes.map((n) => [n.id, n]))
-  for (const e of doc.edges) {
-    if (!['fk', 'oneToMany', 'oneToOne'].includes(e.relation)) continue
-    const parent = nodeById.get(e.source)
-    const child = nodeById.get(e.target)
-    if (!parent || !child) continue
-    const fkField =
-      e.targetField ||
-      child.fields.find((f) => f.foreignKey)?.name ||
-      `${applyNaming(parent.label, naming)}_id`
-    const refField = e.sourceField || parent.fields.find((f) => f.primaryKey)?.name || 'id'
-    const id = (n: string): string => sqlIdent(applyNaming(n, naming), dialect)
-    lines.push(
-      `ALTER TABLE ${id(child.label)} ADD CONSTRAINT fk_${applyNaming(child.label, naming)}_${toSnake(
-        fkField
-      )} FOREIGN KEY (${id(fkField)}) REFERENCES ${id(parent.label)}(${id(refField)});`
-    )
+  if (dialect !== 'sqlite') {
+    for (const k of fkSpecs) {
+      lines.push(
+        `ALTER TABLE ${fkId(k.child.label)} ADD CONSTRAINT fk_${applyNaming(k.child.label, naming)}_${toSnake(
+          k.fkField
+        )} FOREIGN KEY (${fkId(k.fkField)}) REFERENCES ${fkId(k.parent.label)}(${fkId(k.refField)});`
+      )
+    }
   }
+  lines.push(...fkSkipped)
   if (postComments.length) {
     lines.push('')
     lines.push(...postComments)
