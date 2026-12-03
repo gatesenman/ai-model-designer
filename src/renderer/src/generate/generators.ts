@@ -437,6 +437,28 @@ export function generateCode(
   }
 }
 
+/** 常见 SQL 保留字：实体/字段恰好叫 Order、User、Group 时必须加引号，否则生成的 DDL 在目标库里直接报语法错。 */
+const SQL_RESERVED = new Set(
+  (
+    'add all alter and any as asc between by case check column constraint create current database default delete desc distinct drop ' +
+    'else end exists false for foreign from full group having if in index inner insert into is join key left like limit not null of offset on ' +
+    'or order outer primary references right select set table then to true union unique update user values view when where with ' +
+    'comment date time timestamp level number session size rows row type value range start grant role public'
+  ).split(' ')
+)
+
+function sqlIdent(name: string, dialect: SqlDialect): string {
+  if (!SQL_RESERVED.has(name.toLowerCase())) return name
+  switch (dialect) {
+    case 'mysql':
+      return '`' + name + '`'
+    case 'sqlserver':
+      return '[' + name + ']'
+    default:
+      return '"' + name + '"'
+  }
+}
+
 function generateSql(doc: ModelDoc, opts: GenOptions): string {
   const { sqlDialect: dialect, naming } = opts
   const lines: string[] = [
@@ -445,12 +467,12 @@ function generateSql(doc: ModelDoc, opts: GenOptions): string {
   ]
   const postComments: string[] = []
   for (const node of doc.nodes) {
-    const tn = applyNaming(node.label, naming)
+    const tn = sqlIdent(applyNaming(node.label, naming), dialect)
     lines.push(`CREATE TABLE ${tn} (`)
     const cols: string[] = []
     const pks: string[] = []
     for (const f of node.fields) {
-      const col = applyNaming(f.name, naming)
+      const col = sqlIdent(applyNaming(f.name, naming), dialect)
       let def = `  ${col} `
       const auto = isAutoInc(f, node)
       if (auto && dialect === 'postgres') {
@@ -498,14 +520,11 @@ function generateSql(doc: ModelDoc, opts: GenOptions): string {
       child.fields.find((f) => f.foreignKey)?.name ||
       `${applyNaming(parent.label, naming)}_id`
     const refField = e.sourceField || parent.fields.find((f) => f.primaryKey)?.name || 'id'
+    const id = (n: string): string => sqlIdent(applyNaming(n, naming), dialect)
     lines.push(
-      `ALTER TABLE ${applyNaming(child.label, naming)} ADD CONSTRAINT fk_${applyNaming(
-        child.label,
-        naming
-      )}_${toSnake(fkField)} FOREIGN KEY (${applyNaming(fkField, naming)}) REFERENCES ${applyNaming(
-        parent.label,
-        naming
-      )}(${applyNaming(refField, naming)});`
+      `ALTER TABLE ${id(child.label)} ADD CONSTRAINT fk_${applyNaming(child.label, naming)}_${toSnake(
+        fkField
+      )} FOREIGN KEY (${id(fkField)}) REFERENCES ${id(parent.label)}(${id(refField)});`
     )
   }
   if (postComments.length) {
