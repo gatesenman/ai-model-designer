@@ -16,6 +16,7 @@
     "package": "electron-vite build && electron-builder --win --x64",
     "package:dir": "electron-vite build && electron-builder --dir",
     "test": "vitest run",
+    "test:node": "node --import ./tests/node/register.mjs --test tests/node/*.node-test.mjs",
     "test:watch": "vitest"
   },
   "dependencies": {

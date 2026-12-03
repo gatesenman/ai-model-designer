@@ -75,7 +75,7 @@ function comment(c?: string): string {
 type TypeCat =
   | { cat: 'int' }
   | { cat: 'long' }
-  | { cat: 'decimal' }
+  | { cat: 'decimal'; precision?: number; scale?: number }
   | { cat: 'float' }
   | { cat: 'double' }
   | { cat: 'bool' }
@@ -90,12 +90,22 @@ function categorize(t?: string): TypeCat {
   const lenMatch = u.match(/\((\d+)/)
   const len = lenMatch ? parseInt(lenMatch[1], 10) : 255
   if (/TEXT|CLOB|LONGTEXT/.test(u)) return { cat: 'text' }
-  if (/BIGINT|LONG/.test(u)) return { cat: 'long' }
-  if (/DECIMAL|NUMERIC|MONEY/.test(u)) return { cat: 'decimal' }
+  // TINYINT(1)/BIT 是各库约定的布尔写法，必须先于整数判断
+  if (/\bBOOL|\bBIT\b|\bTINYINT\s*\(\s*1\s*\)/.test(u)) return { cat: 'bool' }
+  if (/BIGINT|\bLONG\b/.test(u)) return { cat: 'long' }
+  if (/DECIMAL|NUMERIC|MONEY/.test(u)) {
+    // 用户写明的精度/刻度（如 DECIMAL(10,2)）要保留，不能一律改成 (12,2)
+    const m = u.match(/\(\s*(\d+)\s*(?:,\s*(\d+)\s*)?\)/)
+    if (m) {
+      const precision = parseInt(m[1], 10)
+      const scale = m[2] !== undefined ? parseInt(m[2], 10) : 0
+      if (precision >= 1 && scale <= precision) return { cat: 'decimal', precision, scale }
+    }
+    return { cat: 'decimal' }
+  }
   if (/DOUBLE/.test(u)) return { cat: 'double' }
   if (/FLOAT|REAL/.test(u)) return { cat: 'float' }
-  if (/INT|INTEGER|SERIAL/.test(u)) return { cat: 'int' }
-  if (/BOOL/.test(u)) return { cat: 'bool' }
+  if (/\b(?:TINYINT|SMALLINT|MEDIUMINT|INT|INTEGER|SERIAL)\d*\b/.test(u)) return { cat: 'int' }
   if (/DATETIME|TIMESTAMP/.test(u)) return { cat: 'datetime' }
   if (/DATE/.test(u)) return { cat: 'date' }
   if (/VARCHAR|CHAR|STRING|NVARCHAR|VARCHAR2/.test(u)) return { cat: 'string', len }
@@ -104,7 +114,7 @@ function categorize(t?: string): TypeCat {
 
 function sqlType(t: string | undefined, dialect: SqlDialect): string {
   const c = categorize(t)
-  const decimalDef = '(12,2)'
+  const decimalDef = c.cat === 'decimal' && c.precision ? `(${c.precision},${c.scale ?? 0})` : '(12,2)'
   switch (dialect) {
     case 'mysql':
       return {
@@ -149,7 +159,7 @@ function sqlType(t: string | undefined, dialect: SqlDialect): string {
       return {
         int: 'NUMBER(10)',
         long: 'NUMBER(19)',
-        decimal: 'NUMBER(12,2)',
+        decimal: `NUMBER${decimalDef}`,
         float: 'BINARY_FLOAT',
         double: 'BINARY_DOUBLE',
         bool: 'NUMBER(1)',
@@ -437,6 +447,28 @@ export function generateCode(
   }
 }
 
+/** 常见 SQL 保留字：实体/字段恰好叫 Order、User、Group 时必须加引号，否则生成的 DDL 在目标库里直接报语法错。 */
+const SQL_RESERVED = new Set(
+  (
+    'add all alter and any as asc between by case check column constraint create current database default delete desc distinct drop ' +
+    'else end exists false for foreign from full group having if in index inner insert into is join key left like limit not null of offset on ' +
+    'or order outer primary references right select set table then to true union unique update user values view when where with ' +
+    'comment date time timestamp level number session size rows row type value range start grant role public'
+  ).split(' ')
+)
+
+function sqlIdent(name: string, dialect: SqlDialect): string {
+  if (!SQL_RESERVED.has(name.toLowerCase())) return name
+  switch (dialect) {
+    case 'mysql':
+      return '`' + name + '`'
+    case 'sqlserver':
+      return '[' + name + ']'
+    default:
+      return '"' + name + '"'
+  }
+}
+
 function generateSql(doc: ModelDoc, opts: GenOptions): string {
   const { sqlDialect: dialect, naming } = opts
   const lines: string[] = [
@@ -444,13 +476,44 @@ function generateSql(doc: ModelDoc, opts: GenOptions): string {
     ''
   ]
   const postComments: string[] = []
+  const nodeById = new Map(doc.nodes.map((n) => [n.id, n]))
+  const hasField = (n: ModelDoc['nodes'][number], name: string): boolean =>
+    n.fields.some((x) => applyNaming(x.name, naming) === applyNaming(name, naming))
+  interface FkSpec {
+    child: ModelDoc['nodes'][number]
+    parent: ModelDoc['nodes'][number]
+    fkField: string
+    refField: string
+  }
+  const fkSpecs: FkSpec[] = []
+  const fkSkipped: string[] = []
+  for (const e of doc.edges) {
+    if (!['fk', 'oneToMany', 'oneToOne'].includes(e.relation)) continue
+    const parent = nodeById.get(e.source)
+    const child = nodeById.get(e.target)
+    if (!parent || !child) continue
+    const fkField =
+      e.targetField ||
+      child.fields.find((f) => f.foreignKey)?.name ||
+      `${applyNaming(parent.label, naming)}_id`
+    const refField = e.sourceField || parent.fields.find((f) => f.primaryKey)?.name || 'id'
+    // 引用的列在表里并不存在时，生成 ALTER 只会让整份脚本在目标库报错：跳过并留下说明
+    if (!hasField(child, fkField) || !hasField(parent, refField)) {
+      fkSkipped.push(
+        `-- 已跳过外键：${child.label}.${fkField} → ${parent.label}.${refField}（对应字段在模型中不存在）`
+      )
+      continue
+    }
+    fkSpecs.push({ child, parent, fkField, refField })
+  }
+  const fkId = (n: string): string => sqlIdent(applyNaming(n, naming), dialect)
   for (const node of doc.nodes) {
-    const tn = applyNaming(node.label, naming)
+    const tn = sqlIdent(applyNaming(node.label, naming), dialect)
     lines.push(`CREATE TABLE ${tn} (`)
     const cols: string[] = []
     const pks: string[] = []
     for (const f of node.fields) {
-      const col = applyNaming(f.name, naming)
+      const col = sqlIdent(applyNaming(f.name, naming), dialect)
       let def = `  ${col} `
       const auto = isAutoInc(f, node)
       if (auto && dialect === 'postgres') {
@@ -479,6 +542,12 @@ function generateSql(doc: ModelDoc, opts: GenOptions): string {
     }
     const sqlitePkInline = dialect === 'sqlite' && pks.length === 1 && node.fields.find((f) => f.primaryKey && isAutoInc(f, node))
     if (pks.length && !sqlitePkInline) cols.push(`  PRIMARY KEY (${pks.join(', ')})`)
+    // SQLite 不支持 ALTER TABLE ... ADD CONSTRAINT，外键只能写在 CREATE TABLE 里
+    if (dialect === 'sqlite') {
+      for (const k of fkSpecs.filter((x) => x.child === node)) {
+        cols.push(`  FOREIGN KEY (${fkId(k.fkField)}) REFERENCES ${fkId(k.parent.label)}(${fkId(k.refField)})`)
+      }
+    }
     lines.push(cols.join(',\n'))
     lines.push(dialect === 'mysql' ? `) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;` : `);`)
     if (node.comment && dialect === 'mysql') {
@@ -487,27 +556,25 @@ function generateSql(doc: ModelDoc, opts: GenOptions): string {
     lines.push('')
   }
   // 外键
-  const nodeById = new Map(doc.nodes.map((n) => [n.id, n]))
-  for (const e of doc.edges) {
-    if (!['fk', 'oneToMany', 'oneToOne'].includes(e.relation)) continue
-    const parent = nodeById.get(e.source)
-    const child = nodeById.get(e.target)
-    if (!parent || !child) continue
-    const fkField =
-      e.targetField ||
-      child.fields.find((f) => f.foreignKey)?.name ||
-      `${applyNaming(parent.label, naming)}_id`
-    const refField = e.sourceField || parent.fields.find((f) => f.primaryKey)?.name || 'id'
-    lines.push(
-      `ALTER TABLE ${applyNaming(child.label, naming)} ADD CONSTRAINT fk_${applyNaming(
-        child.label,
-        naming
-      )}_${toSnake(fkField)} FOREIGN KEY (${applyNaming(fkField, naming)}) REFERENCES ${applyNaming(
-        parent.label,
-        naming
-      )}(${applyNaming(refField, naming)});`
-    )
+  if (dialect !== 'sqlite') {
+    // 约束名在库内必须唯一，且各库有长度上限（PG 63 / MySQL 64 / Oracle 老版本 30）；同表同列的多条边与超长名都要处理
+    const maxLen = dialect === 'oracle' ? 30 : 63
+    const usedNames = new Set<string>()
+    for (const k of fkSpecs) {
+      let name = `fk_${applyNaming(k.child.label, naming)}_${toSnake(applyNaming(k.fkField, 'original'))}`
+      if (name.length > maxLen) name = name.slice(0, maxLen - 5) + '_' + Math.abs(hashCode(name)).toString(36).slice(0, 4)
+      let unique = name
+      for (let n = 2; usedNames.has(unique.toLowerCase()); n++) {
+        const suffix = `_${n}`
+        unique = name.slice(0, maxLen - suffix.length) + suffix
+      }
+      usedNames.add(unique.toLowerCase())
+      lines.push(
+        `ALTER TABLE ${fkId(k.child.label)} ADD CONSTRAINT ${unique} FOREIGN KEY (${fkId(k.fkField)}) REFERENCES ${fkId(k.parent.label)}(${fkId(k.refField)});`
+      )
+    }
   }
+  lines.push(...fkSkipped)
   if (postComments.length) {
     lines.push('')
     lines.push(...postComments)
