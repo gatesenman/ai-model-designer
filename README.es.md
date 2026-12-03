@@ -1,0 +1,56 @@
+# ai-model-designer
+
+[English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · **Español** · [Français](README.fr.md) · [Deutsch](README.de.md) · [Português](README.pt.md) · [Русский](README.ru.md)
+
+AI Model Designer — aplicación de escritorio de modelado empresarial (Electron + React + TypeScript)
+
+**Última versión:** [v1.4.0](https://github.com/gatesenman/ai-model-designer/releases/tag/v1.4.0)
+
+AI Model Designer — aplicación de escritorio de modelado empresarial (Electron + React + TypeScript)
+
+## Capturas de pantalla
+
+![Área de trabajo con un modelo entidad-relación](docs/screenshots/01-workbench.png)
+
+*Área de trabajo con un modelo entidad-relación*
+
+![Panel del asistente de IA junto al lienzo entidad-relación](docs/screenshots/03-ai-assistant.png)
+
+*Panel del asistente de IA junto al lienzo entidad-relación*
+
+## Requisitos
+
+- Node.js ≥ 18 (en desarrollo se usa 20.x)
+- npm ≥ 9
+- Windows
+
+## Instalación
+
+```bash
+npm install
+
+## Uso
+
+npm install --legacy-peer-deps
+```
+
+## Configuración
+
+En el primer arranque el proveedor predeterminado es «simulación integrada», así que puede **generar modelos y otros artefactos sin ninguna clave**.
+
+Pulse **Ajustes** arriba a la derecha para elegir un proveedor real y completar:
+- **OpenAI / DeepSeek / Tongyi Qianwen / Ollama**: indique una clave de API (no hace falta en Ollama); una URL base y un nombre de modelo personalizados son opcionales
+- **Azure OpenAI**: indique la clave de API, el punto de conexión del recurso (URL base), el nombre de implementación y la versión de la API
+- **Anthropic**: indique la clave de API y el nombre del modelo
+
+Las claves de API se cifran con `electron-store` y se guardan en el directorio de datos de usuario de este equipo; no se suben. Las solicitudes de IA se emiten desde el proceso principal para evitar los límites CORS del navegador.
+
+---
+
+## Contribuir
+
+Se aceptan incidencias y solicitudes de incorporación. Si el repositorio incluye CONTRIBUTING.md, SECURITY.md o CODE_OF_CONDUCT.md, sígalos.
+
+## Licencia
+
+Este repositorio no incluye un archivo LICENSE, por lo que la licencia no está especificada.
