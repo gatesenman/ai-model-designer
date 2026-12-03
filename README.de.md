@@ -1,0 +1,56 @@
+# ai-model-designer
+
+[English](README.md) · [简体中文](README.zh-CN.md) · [繁體中文](README.zh-TW.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Español](README.es.md) · [Français](README.fr.md) · **Deutsch** · [Português](README.pt.md) · [Русский](README.ru.md)
+
+AI Model Designer — Desktop-App für Unternehmensmodellierung (Electron + React + TypeScript)
+
+**Aktuelle Version:** [v1.4.0](https://github.com/gatesenman/ai-model-designer/releases/tag/v1.4.0)
+
+AI Model Designer — Desktop-App für Unternehmensmodellierung (Electron + React + TypeScript)
+
+## Screenshots
+
+![Arbeitsbereich mit einem Entity-Relationship-Modell](docs/screenshots/01-workbench.png)
+
+*Arbeitsbereich mit einem Entity-Relationship-Modell*
+
+![KI-Assistentenpanel neben der Entity-Relationship-Leinwand](docs/screenshots/03-ai-assistant.png)
+
+*KI-Assistentenpanel neben der Entity-Relationship-Leinwand*
+
+## Voraussetzungen
+
+- Node.js ≥ 18 (in der Entwicklung 20.x)
+- npm ≥ 9
+- Windows
+
+## Installation
+
+```bash
+npm install
+
+## Verwendung
+
+npm install --legacy-peer-deps
+```
+
+## Konfiguration
+
+Beim ersten Start ist der Standardanbieter „eingebaute Simulation“, sodass Sie **Modelle und andere Artefakte ohne jeden Schlüssel erzeugen können**.
+
+Klicken Sie oben rechts auf **Einstellungen**, wählen Sie einen echten Anbieter und tragen Sie ein:
+- **OpenAI / DeepSeek / Tongyi Qianwen / Ollama**: API-Schlüssel eingeben (bei Ollama nicht nötig); eine eigene Basis-URL und ein Modellname sind optional
+- **Azure OpenAI**: API-Schlüssel, Ressourcenendpunkt (Basis-URL), Bereitstellungsname und API-Version eingeben
+- **Anthropic**: API-Schlüssel und Modellname eingeben
+
+API-Schlüssel werden mit `electron-store` verschlüsselt und im Benutzerdatenverzeichnis dieses Rechners gehalten; sie werden nicht hochgeladen. KI-Anfragen gehen vom Hauptprozess aus, um CORS-Beschränkungen des Browsers zu umgehen.
+
+---
+
+## Mitwirken
+
+Issues und Pull Requests sind willkommen. Wenn das Repository CONTRIBUTING.md, SECURITY.md oder CODE_OF_CONDUCT.md enthält, folgen Sie bitte diesen Dateien.
+
+## Lizenz
+
+Dieses Repository enthält keine LICENSE-Datei; die Lizenz ist daher nicht angegeben.
