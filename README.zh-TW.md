@@ -62,7 +62,7 @@ npm install --legacy-peer-deps
 
 首次啓動預設使用「內建模擬」供應商，**無需任何 Key 即可生成模型與各類產物**。
 
-點擊右上角 **設置** 選擇真實供應商並填寫：
+點擊右上角 **設定** 選擇真實供應商並填寫：
 - **OpenAI / DeepSeek / 通義千問 / Ollama**：填寫 API Key（Ollama 無需），可選自定義 Base URL 與模型名
 - **Azure OpenAI**：填寫 API Key、資源端點(Base URL)、部署名(Deployment)、API Version
 - **Anthropic**：填寫 API Key 與模型名
