@@ -18,6 +18,10 @@ AI Model Designer — application de bureau de modélisation d'entreprise (Elect
 
 *Panneau de l’assistant IA à côté du canevas entité-association*
 
+![Panneau d’export avec succès du lot](docs/screenshots/04-export-panel.png)
+
+*Panneau d’export (JSON / SQL / Markdown / images) après un export par lot*
+
 ## Prérequis
 
 - Node.js ≥ 18 (en développement on utilise 20.x)

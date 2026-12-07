@@ -18,6 +18,10 @@ AI Model Designer — 企業モデリング向けデスクトップアプリ（E
 
 *ER キャンバス横の AI アシスタントパネル*
 
+![エクスポートパネルと一括エクスポート成功](docs/screenshots/04-export-panel.png)
+
+*エクスポートパネル（JSON / SQL / Markdown / 画像など）と一括エクスポート成功表示*
+
 ## 動作環境
 
 - Node.js ≥ 18（開発では 20.x）

@@ -40,6 +40,10 @@ AI Model Designer — 企业建模设计器桌面应用（Electron + React + Typ
 
 *实体关系画布旁的 AI 助手面板*
 
+![导出面板与批量导出成功提示](docs/screenshots/04-export-panel.png)
+
+*导出面板（JSON / SQL / Markdown / 图片等）及批量导出成功提示*
+
 ## 运行环境
 
 macOS / Linux（打包脚本默认产出 Windows 安装包）

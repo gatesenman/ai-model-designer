@@ -18,6 +18,10 @@ AI Model Designer — 기업 모델링 데스크톱 앱(Electron + React + TypeS
 
 *ER 캔버스 옆의 AI 도우미 패널*
 
+![내보내기 패널과 일괄 내보내기 성공](docs/screenshots/04-export-panel.png)
+
+*내보내기 패널(JSON / SQL / Markdown / 이미지 등)과 일괄 내보내기 성공 표시*
+
 ## 요구 사항
 
 - Node.js ≥ 18(개발에는 20.x)

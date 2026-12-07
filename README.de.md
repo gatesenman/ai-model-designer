@@ -18,6 +18,10 @@ AI Model Designer — Desktop-App für Unternehmensmodellierung (Electron + Reac
 
 *KI-Assistentenpanel neben der Entity-Relationship-Leinwand*
 
+![Exportbereich mit erfolgreichem Batch-Export](docs/screenshots/04-export-panel.png)
+
+*Exportbereich (JSON / SQL / Markdown / Bilder) nach einem Batch-Export*
+
 ## Voraussetzungen
 
 - Node.js ≥ 18 (in der Entwicklung 20.x)
