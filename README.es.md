@@ -18,6 +18,10 @@ AI Model Designer — aplicación de escritorio de modelado empresarial (Electro
 
 *Panel del asistente de IA junto al lienzo entidad-relación*
 
+![Panel de exportación con éxito de lote](docs/screenshots/04-export-panel.png)
+
+*Panel de exportación (JSON / SQL / Markdown / imágenes) tras una exportación por lotes*
+
 ## Requisitos
 
 - Node.js ≥ 18 (en desarrollo se usa 20.x)

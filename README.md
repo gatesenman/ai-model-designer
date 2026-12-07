@@ -18,6 +18,10 @@ AI Model Designer — enterprise modeling desktop app (Electron + React + TypeSc
 
 *AI assistant panel beside the entity-relationship canvas*
 
+![Export panel with batch export success](docs/screenshots/04-export-panel.png)
+
+*Export panel (JSON / SQL / Markdown / images) after a batch export*
+
 ## Requirements
 
 - Node.js ≥ 18 (20.x is used in development)

@@ -18,6 +18,10 @@ AI Model Designer — aplicação de ambiente de trabalho de modelação empresa
 
 *Painel do assistente de IA ao lado da tela entidade-relacionamento*
 
+![Painel de exportação com sucesso em lote](docs/screenshots/04-export-panel.png)
+
+*Painel de exportação (JSON / SQL / Markdown / imagens) após exportação em lote*
+
 ## Requisitos
 
 - Node.js ≥ 18 (no desenvolvimento usa-se 20.x)
