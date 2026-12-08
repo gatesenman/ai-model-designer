@@ -69,8 +69,3 @@ API 키는 `electron-store`로 암호화되어 이 컴퓨터의 사용자 데이
 ```bash
 curl -s https://api.github.com/repos/gatesenman/ai-model-designer/releases/latest | python3 -c "import sys,json; d=json.load(sys.stdin); print(d.get('tag_name'), d.get('html_url'))"
 ```
-
-## 版权说明
-
-Copyright © 2026 gaosichun540（ken · https://x.com/gaosichun540）
-
